@@ -1,0 +1,4 @@
+interface:
+  display_name: "弧光 · 代码动画"
+  short_description: "用程序逐帧绘制高清弧形匹配剪辑、文旅短片和节奏动画，检查镜头内运动"
+  default_prompt: "使用 $arc-motion 根据参考节奏绘制原生高清动画，生成影片、可重渲染源码和逐镜检查结果。"
