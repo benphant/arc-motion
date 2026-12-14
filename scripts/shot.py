@@ -58,7 +58,7 @@ def run():
         max(2, im.shape[1] * 0.007),
     )
     im = cv.cvtColor(im, cv.COLOR_BGR2BGRA)
-    root = Path(__file__).resolve().parents[1] / "assets/lens"
+    root = Path(__file__).resolve().parents[1] / "assets/v3/src"
     m, i = profiles[a.profile]
     with tempfile.TemporaryDirectory() as d:
         obj = Path(d) / "render.dylib"

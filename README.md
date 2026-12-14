@@ -1,18 +1,25 @@
 # Arc Motion · 弧光
 
-让长城的山脊、一道琉璃瓦和一只茶盏的杯沿，在切镜时接成同一条弧线。
+**写实弧形匹配剪辑，运行在 Apple Silicon Mac 上的 Codex Skill。**
 
-Arc Motion 是一个给 Codex 用的本地视频制作 Skill。它能从参考片提取硬切位置，用高清底图与深度图做运动镜头，也能从几何图形逐帧绘制动画。渲染器使用 Apple Silicon 上的 Metal。三个脚本都能直接从命令行运行。
+北京，茶滴落进茉莉花茶。广西融水，灯火映在苗寨前的水面。下面是用仓库里的两组素材和 V3 渲染器做出的片尾。
 
-| 你想做的事 | 入口 | 结果 |
-| --- | --- | --- |
-| 按参考片的节奏规划镜头 | [cuts.py](scripts/cuts.py) | 候选切点的帧号、秒数、25 fps 时间表 |
-| 让静帧里的物体和材质动起来 | [shot.py](scripts/shot.py) | 16∶9、50 fps 的无声单镜头 |
-| 从零绘制动画，再检查每一镜 | [start.py](scripts/start.py) | 可修改的六镜工程、渲染器和检查脚本 |
+![左侧是茶滴溅起的涟漪，右侧是渐亮的苗寨和流动的水面倒影](references/v3.webp)
 
-## 安装
+两条样镜都长 4.08 秒。上图为缩小的循环预览。本机输出各 204 帧，1920×1080、50 fps，带立体声配乐。
 
-使用 Apple Silicon Mac、Python 3.12、Xcode Command Line Tools 和带 libx264 的 FFmpeg。将 `ffmpeg` 放进 PATH，或在渲染命令中加上 `--ffmpeg /path/to/ffmpeg`。几何示例使用 macOS 宋体。
+## 怎么做的
+
+1. **匹配轮廓**　先从参考视频提取候选切点，标出每镜的弧顶。让山脊、瓦当、银饰或茶盏的轮廓在切镜时对齐。
+2. **保留摄影纹理**　把高清底图和逆深度图映射到 512 × 288 格的网格上。移动虚拟相机时，前景和背景产生不同的位移。
+3. **分别计算材质运动**　北京片尾计算落滴、液面波形、反射和折射。融水片尾分别处理雾、灯火和水面倒影。字幕在镜头渲染后绘制。
+4. **检查成片**　解码视频，核对切点、重复帧和帧数。扣除全局运镜后再看前景变化，找出需要回看的镜头。
+
+样镜的底图是 AI 生成的写实图像，原始尺寸为 1672 × 941。深度由 Depth Anything V2 Small 在本地估算。水滴、光影、相机移动和声音为程序模拟。单幅图无法恢复被挡住的表面，适合小幅运镜。
+
+## 安装和试跑
+
+准备 Apple Silicon Mac、Python 3.12、Xcode Command Line Tools、macOS 宋体和带 libx264 的 FFmpeg。以下命令从当前工作目录创建新项目。已有同名 Skill 时请先保留本地修改。
 
 ```sh
 export SKILL="$HOME/.codex/skills/arc-motion"
@@ -20,41 +27,26 @@ git clone https://github.com/benphant/arc-motion.git "$SKILL"
 python3.12 -m venv "$SKILL/.venv"
 source "$SKILL/.venv/bin/activate"
 python -m pip install -r "$SKILL/requirements.txt"
+
+python "$SKILL/scripts/start.py" arc-demo
+bash arc-demo/build.sh sample
 ```
 
-已有同名技能时请先保留本地修改。安装后新开一个 Codex 会话，在项目目录里试试下面这条指令。
+输出为 `arc-demo/北京·片尾.mp4` 和 `arc-demo/融水苗族自治县·片尾.mp4`，检查报告位于 `arc-demo/qa/`。FFmpeg 不在 PATH 里时，最后一行改用 `FFMPEG=/path/to/ffmpeg bash arc-demo/build.sh sample`。装好依赖即可离线运行，无需另下模型或消耗视频生成积分。
 
-> 用 $arc-motion 读取 reference.mp4，列出切点和每镜时长。以茶盏的杯沿为匹配弧线，用 source.png 和 depth.png 渲染 3 秒样镜。检查水滴落点、杯沿变形和画面露边。全程本地运行。
+新开 Codex 会话后可以直接试这句话。
 
-## 用一张图做写实样镜
+> 用 $arc-motion 渲染北京茶盏和融水苗寨的写实样镜。逐帧检查落滴和倒影，再用我提供的参考片列一份弧形匹配剪辑表。
 
-准备同尺寸的 16∶9 图片和单通道逆深度图。深度图近处白、远处黑，推荐 16 位 PNG。可用相机深度或自行运行 [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) 生成。仓库不含模型权重、项目底图、音乐或成片。
+## 换自己的素材
+
+在激活虚拟环境的终端运行。输入一张 16∶9 图片和同尺寸单通道逆深度图，近白远黑。先用 `plain` 检查视差，再按实际构图选用预设。
 
 ```sh
-python "$SKILL/scripts/shot.py" source.png depth.png plain.mp4 --profile plain --seconds 3 --width 1920
+python "$SKILL/scripts/shot.py" source.png depth.png test.mp4 --profile plain --seconds 3 --width 1920
+python "$SKILL/scripts/cuts.py" reference.mp4 --output cuts.json
 ```
 
-先看基础视差，再针对构图选材质。比如 `teacup` 会让一滴水在约 1.26 秒时落在画面水平正中、距顶 75% 的位置。只有这里落在茶面上时，才能直接使用下面的命令。
+[11 种材质和镜头预设](references/lens.md) · [V3 源码、配乐与验证说明](references/render.md) · [Codex 制作流程](SKILL.md)
 
-```sh
-python "$SKILL/scripts/shot.py" source.png depth.png tea.mp4 --profile teacup --seconds 3 --width 1920
-```
-
-[11 个预设的构图条件和调参方法](references/lens.md)涵盖金属、银饰、蒸汽、水面、村寨灯火等。单张照片看不到被遮挡的背面。发现边缘拉伸时先减小 `--slide`，再检查深度图。脚本在本机编译、渲染和编码，无需云端视频生成服务。
-
-## 不准备素材也能试跑
-
-在新的工作目录中运行以下命令。它会绘制一段 5 秒的几何动画，检查镜头内的局部变化，再从导出文件重新检测切点。
-
-```sh
-python "$SKILL/scripts/start.py" demo
-python demo/render.py --width 960 --mult 1 demo.mp4
-python demo/audit.py demo.mp4 --json audit.json
-python "$SKILL/scripts/cuts.py" demo.mp4 --output cuts.json
-```
-
-![几何模板的六个镜头，依次为山岚、折扇、银蝶、雨声、飞瀑和灯火](references/demo.jpg)
-
-示例共 125 帧，预期在第 25、41、54、66、76 帧切镜。输出中的 0 和 125 是起点和结束边界。修改 `demo/program.py` 可以换镜头、调顺序和改时长。
-
-换成自己的恒定帧率参考片时，将最后一条命令中的 `demo.mp4` 改成片源路径。闪光、快速运动和叠化会影响检测，卡音乐时还需要对照音轨复核。详见[工程模板与检查方法](references/render.md)和 [Skill 工作流程](SKILL.md)。
+仓库保留北京和融水两条片的 38 镜时间表、37 个切点、合成配乐代码、Metal 渲染器和逐镜检查工具。**公开素材仅限北京茶盏与融水苗寨两组片尾**，包括两张底图、两张 16 位逆深度图和上方预览。完整影片需要另备其余镜头的素材。

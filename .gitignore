@@ -8,3 +8,9 @@ __pycache__/
 *.wav
 demo/
 outputs/
+qa/
+*.pth
+*.pt
+depth/
+model/
+__MACOSX/

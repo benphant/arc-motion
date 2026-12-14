@@ -2,7 +2,12 @@
 
 import argparse, cv2 as cv, numpy as np, json, sys
 from pathlib import Path
-from program import cuts, sequence
+from film import cuts, labels
+
+
+def sequence(m):
+    return [(n,) for n in labels[m]]
+
 
 cv.setNumThreads(2)
 cv.setRNGSeed(42)
@@ -34,13 +39,14 @@ def compare(a, b):
     return round(100 * float(np.mean(d[6:-6, 10:-10] > 12)), 2), valid
 
 
-def run(movie, m, old=False):
-    seq = sequence(m)
+def run(movie, m, ending=False):
+    seq = sequence(m)[-1:] if ending else sequence(m)
+    timeline = [0, cuts[-1]-cuts[-2]] if ending else cuts
     cap = cv.VideoCapture(str(movie))
     fps = cap.get(cv.CAP_PROP_FPS)
     if not cap.isOpened():
         raise RuntimeError(movie)
-    boundaries = [round(i * fps / 25) for i in cuts]
+    boundaries = [round(i * fps / 25) for i in timeline]
     shape = [int(cap.get(k)) for k in [3, 4]]
     oldsm = None
     changes = []
@@ -84,7 +90,7 @@ def run(movie, m, old=False):
             rows.append(
                 dict(
                     scene=j + 1,
-                    label=seq[j][0] if not old else str(j + 1),
+                    label=seq[j][0],
                     start=boundaries[j],
                     end=i,
                     local_change_pct=round(float(np.median(vals)), 2),
@@ -95,7 +101,7 @@ def run(movie, m, old=False):
             j += 1
             smalls = []
     cap.release()
-    peaks = set(int(k) + 1 for k in np.argsort(changes)[-len(seq) + 1 :])
+    peaks = set(int(k) + 1 for k in np.argsort(changes)[1-len(seq):]) if len(seq) > 1 else set()
     misses = sorted(set(boundaries[1:-1]) - peaks)
     result = dict(
         file=str(movie),
@@ -130,10 +136,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("movie", type=Path)
     ap.add_argument("--edition", type=int, default=0)
-    ap.add_argument("--old", action="store_true")
+    ap.add_argument("--ending", action="store_true")
     ap.add_argument("--json", type=Path, required=True)
     args = ap.parse_args()
-    report = run(args.movie, args.edition, args.old)
+    report = run(args.movie, args.edition, args.ending)
     args.json.write_text(json.dumps(report, ensure_ascii=False, indent=2))
     if report["frames"] != report["expected_frames"]:
         sys.exit("Wrong frame count")

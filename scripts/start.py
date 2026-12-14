@@ -1,36 +1,16 @@
-"""Copy editable sources into a new project. No foreign code or downloads."""
-
+"""Create a self-contained, editable copy of the V3 photographic project."""
+import argparse
 from pathlib import Path
-import sys, shutil, subprocess as sp
-
-
-def main(directory):
-    dest = Path(directory).resolve()
-    dest.mkdir(parents=True, exist_ok=False)
-    for src in (Path(__file__).resolve().parents[1] / "assets").iterdir():
-        if src.suffix in (".py", ".mm", ".metal"):
-            shutil.copy2(src, dest)
-    sp.run(
-        [
-            "clang++",
-            "-O3",
-            "-fobjc-arc",
-            "-framework",
-            "Foundation",
-            "-framework",
-            "Metal",
-            "-dynamiclib",
-            "glaze.mm",
-            "-o",
-            "glaze.dylib",
-        ],
-        cwd=dest,
-        check=True,
-    )
-    print(dest)
-
+from shutil import copytree, ignore_patterns
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: start.py NEW_DIRECTORY")
-    main(sys.argv[1])
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("destination", type=Path, help="A new directory outside the skill")
+    dest = p.parse_args().destination.expanduser().resolve()
+    template = Path(__file__).resolve().parents[1] / "assets/v3"
+    if template == dest or template in dest.parents:
+        p.error("Choose a directory outside the template")
+    copytree(template, dest, ignore=ignore_patterns(
+        "__pycache__", "*.dylib", "*.wav", "*.mp4", "qa", ".DS_Store"
+    ))
+    print(dest)
